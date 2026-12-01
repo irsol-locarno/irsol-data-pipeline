@@ -71,6 +71,14 @@ exclude = [
 target-version = "py310"
 output-format = "full"
 
+# Explicit isort config: without it, isort >= 8 keeps walking up past the repo
+# and may adopt a user-level .editorconfig as its settings source (wrong
+# `directory` -> first-party misclassification + foreign indent).  Keeping the
+# section here pins discovery to the repo root both locally and in CI.
+[tool.isort]
+profile = "black"
+known_first_party = ["irsol_data_pipeline"]
+
 [tool.ruff.lint]
 select = [
     "E", "W",    # pycodestyle
