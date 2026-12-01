@@ -34,10 +34,26 @@ from irsol_data_pipeline.core.models import ObservationDay
 from irsol_data_pipeline.prefect.decorators import task
 
 # Pattern: <wavelength>_m<id>.dat  (e.g. 6302_m1.dat)
-OBSERVATION_PATTERN = re.compile(r"^(\d+)_m(\d+)\.dat$")
+# Widened (2026-12-01, Sirius reduced/ evidence) to also match:
+#   * beam-split stems with an optional compass prefix (n/s/w/nw/sw) before
+#     the wavelength, with either classic ``_m<id>`` (n4607_m1.dat,
+#     n4536_m1.dat) or fused ``m<id>`` (n5140m1.dat) separation, plus an
+#     optional ``_d<digit>`` offset suffix (w5140m1_d5.dat);
+#   * limb-scan stems without wavelength/id (limbE10N.dat, limbW00.dat,
+#     limbE30Sm2.dat).
+# Capture groups stay (wavelength, measurement id) for the beam/classic
+# family and are None for limb stems; no caller consumes them (match() is
+# only used for truthiness).
+OBSERVATION_PATTERN = re.compile(
+    r"^(?:(?:nw|sw|n|s|w)?(\d+)(?:_m|m)(\d+)(?:_d\d+)?"
+    r"|limb[EW]\d{2}[NS]?(?:m\d+)?)\.dat$"
+)
 
 # Pattern: ff<wavelength>_m<id>.dat  (e.g. ff6302_m1.dat)
-FLATFIELD_PATTERN = re.compile(r"^ff(\d+)_m(\d+)\.dat$")
+# Widened (2026-12-01) for beam-split flats ff<prefix><wavelength>_m<id>.dat
+# (e.g. ffn4536_m1.dat).  Fused ``m<id>`` flats (ffn5140m1.dat) are not an
+# observed Sirius stem and stay unmatched.
+FLATFIELD_PATTERN = re.compile(r"^ff(?:(?:nw|sw|n|s|w))?(\d+)_m(\d+)\.dat$")
 
 # Patterns to ignore: cal*, dark*
 IGNORED_PREFIXES = ("cal", "dark")

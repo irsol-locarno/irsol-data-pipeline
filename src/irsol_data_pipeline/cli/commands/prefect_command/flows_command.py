@@ -221,6 +221,9 @@ def _build_maintenance_deployments() -> list[Any]:
     from irsol_data_pipeline.prefect.flows.maintenance.delete_old_prefect_data import (
         delete_flow_runs_older_than,
     )
+    from irsol_data_pipeline.prefect.flows.maintenance.fits_status import (
+        maintenance_fits_status,
+    )
     from irsol_data_pipeline.prefect.flows.tags import (
         DeploymentAutomationTag,
         DeploymentScheduleTag,
@@ -228,6 +231,7 @@ def _build_maintenance_deployments() -> list[Any]:
     )
 
     delete_old_cache_files_flow = cast("Any", delete_old_cache_files)
+    maintenance_fits_status_flow = cast("Any", maintenance_fits_status)
 
     return [
         delete_flow_runs_older_than.to_deployment(
@@ -246,6 +250,21 @@ def _build_maintenance_deployments() -> list[Any]:
             # 03:00 UTC: outside the 00:00-00:40 UTC window where
             # prefect-run-cleanup's deletion storm locks the SQLite DB.
             cron="0 3 * * *",
+            tags=[
+                PrefectDeploymentTopicTag.MAINTENANCE.value,
+                DeploymentScheduleTag.DAILY.value,
+                DeploymentAutomationTag.SCHEDULED.value,
+            ],
+        ),
+        maintenance_fits_status_flow.to_deployment(
+            name="fits-status-maintenance",
+            description=(
+                "Requeue error-only measurements and warn about stale or "
+                "unprocessed observations."
+            ),
+            # 02:00 UTC: after ff-correction-full (01:00) so the nightly pass
+            # gets first shot at pending measurements before forced re-runs.
+            cron="0 2 * * *",
             tags=[
                 PrefectDeploymentTopicTag.MAINTENANCE.value,
                 DeploymentScheduleTag.DAILY.value,

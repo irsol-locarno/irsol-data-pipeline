@@ -75,6 +75,11 @@ class TestMaintenanceDeploymentSchedules:
         )
 
         importlib.reload(cache_module)
+        from irsol_data_pipeline.prefect.flows.maintenance import (
+            fits_status as fits_status_module,
+        )
+
+        importlib.reload(fits_status_module)
 
         from irsol_data_pipeline.cli.commands.prefect_command.flows_command import (
             _build_maintenance_deployments,
@@ -88,5 +93,6 @@ class TestMaintenanceDeploymentSchedules:
 
         assert crons == {
             "prefect-run-cleanup": "0 0 * * *",
+            "fits-status-maintenance": "0 2 * * *",
             "cache-cleanup": "0 3 * * *",
         }

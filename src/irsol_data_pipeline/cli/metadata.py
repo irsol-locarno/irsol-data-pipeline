@@ -280,6 +280,17 @@ PREFECT_FLOW_GROUPS: tuple[PrefectFlowGroupMetadata, ...] = (
                 automation="scheduled",
                 schedule="daily",
             ),
+            PrefectFlowMetadata(
+                group_name="maintenance",
+                flow_name="maintenance-fits-status",
+                deployment_name="fits-status-maintenance",
+                description=(
+                    "Requeue measurements stuck on error-only flat-field "
+                    "artifacts and warn about stale or unprocessed observations."
+                ),
+                automation="scheduled",
+                schedule="daily",
+            ),
         ),
     ),
 )
