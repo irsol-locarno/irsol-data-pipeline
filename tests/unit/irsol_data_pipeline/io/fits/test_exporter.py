@@ -9,6 +9,7 @@ from irsol_data_pipeline.core.models import (
     StokesParameters,
 )
 from irsol_data_pipeline.io.fits.exporter import write_stokes_fits
+from irsol_data_pipeline.io.fits.importer import load_fits_measurement
 from irsol_data_pipeline.io.fits.processing_history import ProcessingHistory
 from irsol_data_pipeline.version import __relevant_distribution_versions__, __version__
 
@@ -220,3 +221,38 @@ class TestExtraHeader:
             assert (
                 primary["PROC_003"] == "wavelength calibration: reference_file=ref.npy"
             )
+
+
+class TestPlaceholderPlaneRoundtrip:
+    def test_placeholder_plane_preserved_verbatim(
+        self,
+        tmp_path,
+        sample_measurement_metadata: MeasurementMetadata,
+    ) -> None:
+        """A (2,2) uint8 unmeasured-channel placeholder must survive the FITS
+        roundtrip as a (2,2,1) plane with byte-identical values."""
+        placeholder = np.array([[0, 1], [2, 3]], dtype=np.uint8)
+        stokes = StokesParameters(
+            i=np.arange(20, dtype=float).reshape(4, 5) + 10.0,
+            q=np.full((4, 5), 0.1),
+            u=placeholder,
+            v=np.full((4, 5), -0.1),
+        )
+        output_path = tmp_path / "placeholder_roundtrip.fits"
+        write_stokes_fits(
+            output_path=output_path,
+            stokes=stokes,
+            info=sample_measurement_metadata,
+            calibration=None,
+            solar_orientation=None,
+        )
+
+        with fits.open(output_path) as hdul:
+            u_hdu = {h.header["EXTNAME"]: h for h in hdul[1:]}["Stokes U/I"]
+            assert u_hdu.data.shape == (2, 2, 1)
+            assert u_hdu.data.dtype == np.uint8
+
+        imported = load_fits_measurement(output_path)
+        assert imported.stokes.u.shape == (2, 2)
+        assert imported.stokes.u.dtype == np.uint8
+        np.testing.assert_array_equal(imported.stokes.u, placeholder)
