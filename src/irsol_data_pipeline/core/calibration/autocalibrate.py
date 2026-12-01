@@ -121,13 +121,19 @@ def _prepare_mean_spectrum(si: np.ndarray, sv: np.ndarray) -> np.ndarray:
     Returns:
         Normalized 1D mean spectrum.
     """
-    v_intensity = np.sum(np.abs(sv), axis=1)
-    v_intensity = (v_intensity - np.min(v_intensity)) / (
-        np.max(v_intensity) - np.min(v_intensity) + 1e-12
-    )
-    rows_over_threshold = set(
-        np.where(np.abs(0.5 - v_intensity) >= V_STOKES_CUTOFF)[0].tolist(),
-    )
+    # A Stokes V that does not match the image geometry is an unmeasured
+    # placeholder (z3reduce stores BYTARR(2,2) for unmeasured channels), so it
+    # must not filter any rows out of the Stokes I mean spectrum.
+    if sv.shape == si.shape:
+        v_intensity = np.sum(np.abs(sv), axis=1)
+        v_intensity = (v_intensity - np.min(v_intensity)) / (
+            np.max(v_intensity) - np.min(v_intensity) + 1e-12
+        )
+        rows_over_threshold = set(
+            np.where(np.abs(0.5 - v_intensity) >= V_STOKES_CUTOFF)[0].tolist(),
+        )
+    else:
+        rows_over_threshold = set()
 
     simean = np.zeros(si.shape[1])
     valid_count = 0
