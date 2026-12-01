@@ -18,8 +18,12 @@ from scipy.optimize import curve_fit
 from scipy.signal import correlate
 
 from irsol_data_pipeline.core.config import V_STOKES_CUTOFF
+from irsol_data_pipeline.core.correction.corrector import is_unmeasured_placeholder
 from irsol_data_pipeline.core.models import CalibrationResult, StokesParameters
-from irsol_data_pipeline.exceptions import AutocalibrationReferenceFilesNotFound
+from irsol_data_pipeline.exceptions import (
+    AutocalibrationReferenceFilesNotFound,
+    InvalidMeasurementDataException,
+)
 
 # Default: reference data shipped with this package
 _DEFAULT_REFDATA_DIR = Path(__file__).parent / "refdata"
@@ -121,10 +125,17 @@ def _prepare_mean_spectrum(si: np.ndarray, sv: np.ndarray) -> np.ndarray:
     Returns:
         Normalized 1D mean spectrum.
     """
-    # A Stokes V that does not match the image geometry is an unmeasured
-    # placeholder (z3reduce stores BYTARR(2,2) for unmeasured channels), so it
-    # must not filter any rows out of the Stokes I mean spectrum.
-    if sv.shape == si.shape:
+    # A Stokes V that is z3reduce's unmeasured placeholder must not filter any
+    # rows out of the Stokes I mean spectrum; a wrong-shaped real V is
+    # incompatible data and must not silently disable the filter either.
+    if is_unmeasured_placeholder(sv, si.shape):
+        rows_over_threshold = set()
+    elif sv.shape != si.shape:
+        raise InvalidMeasurementDataException(
+            f"Stokes V geometry {sv.shape} is incompatible with "
+            f"Stokes I geometry {si.shape}: cannot filter high-V rows",
+        )
+    else:
         v_intensity = np.sum(np.abs(sv), axis=1)
         v_intensity = (v_intensity - np.min(v_intensity)) / (
             np.max(v_intensity) - np.min(v_intensity) + 1e-12
@@ -132,8 +143,6 @@ def _prepare_mean_spectrum(si: np.ndarray, sv: np.ndarray) -> np.ndarray:
         rows_over_threshold = set(
             np.where(np.abs(0.5 - v_intensity) >= V_STOKES_CUTOFF)[0].tolist(),
         )
-    else:
-        rows_over_threshold = set()
 
     simean = np.zeros(si.shape[1])
     valid_count = 0

@@ -8,6 +8,7 @@ from irsol_data_pipeline.core.calibration.autocalibrate import (
     calibrate_measurement,
 )
 from irsol_data_pipeline.core.models import StokesParameters
+from irsol_data_pipeline.exceptions import InvalidMeasurementDataException
 from irsol_data_pipeline.io import dat as dat_io
 
 
@@ -49,3 +50,16 @@ class TestAutocalibrate:
         # unmeasured placeholder V channel.
         assert simean.shape == (si.shape[1],)
         np.testing.assert_allclose(simean, [1.0, 1.0, 0.25, 0.25])
+
+    def test_prepare_mean_spectrum_wrong_shape_real_v_raises(self) -> None:
+        """A real (non-placeholder) Stokes V with the wrong geometry must raise
+        instead of silently disabling the high-V row filter."""
+        si = np.ones((4, 6))
+        sv = np.random.default_rng(7).random((4, 8))
+
+        with pytest.raises(InvalidMeasurementDataException) as exc_info:
+            _prepare_mean_spectrum(si, sv)
+
+        message = str(exc_info.value)
+        assert "(4, 8)" in message
+        assert "(4, 6)" in message

@@ -74,23 +74,50 @@ def apply_correction(
     )
 
 
+def is_unmeasured_placeholder(
+    channel: np.ndarray,
+    image_shape: tuple[int, ...],
+) -> bool:
+    """Return whether a Stokes channel is z3reduce's unmeasured-channel
+    sentinel.
+
+    ``z3rework.pro:78-81`` stores a Stokes channel that is missing from the
+    Stokes vector as ``BYTARR(2,2)`` — a (2, 2) uint8 array that is not real
+    Stokes data. Anything else with a non-matching shape is treated as
+    incompatible data, not as a placeholder.
+
+    Args:
+        channel: One Stokes channel plane.
+        image_shape: Geometry of the Stokes I image.
+
+    Returns:
+        True when the channel is the unmeasured-channel placeholder.
+    """
+    return (
+        channel.shape != image_shape
+        and channel.shape == (2, 2)  # noqa: PLR2004 - z3reduce BYTARR(2,2) sentinel
+        and channel.dtype == np.uint8
+    )
+
+
 def _correct_channel(
     channel: np.ndarray,
     name: str,
     image_shape: tuple[int, ...],
     offset_map: OffsetMap,
 ) -> np.ndarray:
-    # z3rework.pro writes BYTARR(2,2) for unmeasured Stokes channels; any
-    # channel not matching the image geometry is not real Stokes data and is
-    # passed through untouched.
-    if channel.shape != image_shape:
+    if is_unmeasured_placeholder(channel, image_shape):
         logger.warning(
-            "Passing unmeasured Stokes placeholder channel through uncorrected",
-            channel=name,
-            channel_shape=channel.shape,
-            image_shape=image_shape,
+            f"Passing unmeasured Stokes {name} placeholder channel through "
+            f"uncorrected: channel shape {channel.shape} does not match "
+            f"image shape {image_shape}",
         )
         return channel
+    if channel.shape != image_shape:
+        raise InvalidMeasurementDataException(
+            f"Stokes {name} geometry {channel.shape} is incompatible with "
+            f"measurement geometry {image_shape}: cannot apply smile correction",
+        )
     return _desmile(channel, offset_map)
 
 

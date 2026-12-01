@@ -93,6 +93,71 @@ class TestApplyCorrection:
             assert channel.dtype == np.uint8
             np.testing.assert_array_equal(channel, placeholder)
 
+    @pytest.mark.parametrize("placeholder_name", ["q", "v"])
+    def test_single_placeholder_channel_passes_through(
+        self,
+        placeholder_name: str,
+    ) -> None:
+        """A lone Q-only or V-only placeholder passes through while the other
+        channels are corrected."""
+        rows, cols = 4, 1240
+        rng = np.random.default_rng(5)
+        channels = {
+            "i": rng.random((rows, cols)),
+            "q": rng.random((rows, cols)),
+            "u": rng.random((rows, cols)),
+            "v": rng.random((rows, cols)),
+        }
+        placeholder = _placeholder()
+        channels[placeholder_name] = placeholder
+
+        result = apply_correction(
+            StokesParameters(**channels),
+            np.full((rows, cols), 2.0),
+            _make_offset_map(rows, cols),
+        )
+
+        got = getattr(result, placeholder_name)
+        assert got.shape == PLACEHOLDER_SHAPE
+        assert got.dtype == np.uint8
+        np.testing.assert_array_equal(got, placeholder)
+        for name in "iquv":
+            if name != placeholder_name:
+                assert getattr(result, name).shape == (rows, cols)
+
+    @pytest.mark.parametrize("bad_name", ["q", "u", "v"])
+    @pytest.mark.parametrize(
+        "bad_kind",
+        ["wrong_geometry", "placeholder_shape_wrong_dtype"],
+    )
+    def test_non_sentinel_channel_raises(self, bad_name: str, bad_kind: str) -> None:
+        """A channel that is neither image-shaped nor the (2,2) uint8 sentinel
+        must raise a typed error instead of silently passing through."""
+        rows, cols = 4, 1240
+        rng = np.random.default_rng(6)
+        channels = {
+            "i": rng.random((rows, cols)),
+            "q": rng.random((rows, cols)),
+            "u": rng.random((rows, cols)),
+            "v": rng.random((rows, cols)),
+        }
+        if bad_kind == "wrong_geometry":
+            channels[bad_name] = rng.random((rows, 592))
+        else:
+            channels[bad_name] = np.zeros(PLACEHOLDER_SHAPE, dtype=np.float64)
+
+        with pytest.raises(InvalidMeasurementDataException) as exc_info:
+            apply_correction(
+                StokesParameters(**channels),
+                np.full((rows, cols), 2.0),
+                _make_offset_map(rows, cols),
+            )
+
+        message = str(exc_info.value)
+        assert f"Stokes {bad_name.upper()}" in message
+        assert f"{channels[bad_name].shape}" in message
+        assert f"{(rows, cols)}" in message
+
     def test_geometry_mismatch_raises_clear_error(self) -> None:
         """Measurement geometry that differs from the flat raises a typed error
         naming both shapes."""
