@@ -6,6 +6,8 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from irsol_data_pipeline.core.config import (
     CACHE_DIRNAME,
     CONVERTED_FITS_SUFFIX,
@@ -42,24 +44,101 @@ from irsol_data_pipeline.pipeline.filesystem import (
 
 
 class TestPatterns:
-    def test_observation_pattern_matches(self):
-        assert OBSERVATION_PATTERN.match("6302_m1.dat")
-        assert OBSERVATION_PATTERN.match("4078_m12.dat")
-        assert OBSERVATION_PATTERN.match("5886_m1.dat")
+    # Stems observed on Sirius reduced/ dirs (2026 nights 260416, 260107,
+    # 260126, 260312, 260317, 260402, 260409) and older classic naming.
+    @pytest.mark.parametrize(
+        "name",
+        [
+            # classic <wavelength>_m<id>.dat
+            "6302_m1.dat",
+            "4078_m12.dat",
+            "5886_m1.dat",
+            "5140_m1.dat",
+            "4607_m1.dat",
+            # beam-split with underscore: <prefix><wavelength>_m<id>.dat
+            "n4607_m1.dat",
+            "n4607_m5.dat",
+            "n4536_m1.dat",
+            # beam-split without underscore: <prefix><wavelength>m<id>.dat
+            "n5140m1.dat",
+            "n5140m1_d5.dat",
+            "w5140m1.dat",
+            "w5140m1_d5.dat",
+            "s5140m1.dat",
+            "sw5140m1_d5.dat",
+            "nw5140m1.dat",
+            # limb scans: limb<E|W><pos>[N|m<id>]...
+            "limbE00.dat",
+            "limbE00m2.dat",
+            "limbE10N.dat",
+            "limbE30Sm2.dat",
+            "limbW00.dat",
+            "limbW10Nm2.dat",
+            "limbW60S.dat",
+        ],
+    )
+    def test_observation_pattern_matches(self, name: str):
+        assert OBSERVATION_PATTERN.match(name)
 
-    def test_observation_pattern_rejects(self):
-        assert not OBSERVATION_PATTERN.match("ff6302_m1.dat")
-        assert not OBSERVATION_PATTERN.match("cal6302_m1.dat")
-        assert not OBSERVATION_PATTERN.match("dark6302_m1.dat")
-        assert not OBSERVATION_PATTERN.match("6302_m1.sav")
+    @pytest.mark.parametrize(
+        "name",
+        [
+            # flat-fields are not observations
+            "ff6302_m1.dat",
+            "ffn4536_m1.dat",
+            "ffn5140m1.dat",
+            # ignored prefixes must never match, even without the
+            # discover_measurement_files IGNORED_PREFIXES filter
+            "cal6302_m1.dat",
+            "dark6302_m1.dat",
+            "cal4607_m1.dat",
+            "dark00080_m1.dat",
+            # non-.dat / garbage
+            "6302_m1.sav",
+            "6302_m1.dat.bak",
+            "garbage.dat",
+            "m1.dat",
+            "n6302.dat",
+            "n5140m1_d.dat",
+            "limb.dat",
+            "limbE.dat",
+            "limbX00.dat",
+            "limbE00Z.dat",
+            "",
+        ],
+    )
+    def test_observation_pattern_rejects(self, name: str):
+        assert not OBSERVATION_PATTERN.match(name)
 
-    def test_flatfield_pattern_matches(self):
-        assert FLATFIELD_PATTERN.match("ff6302_m1.dat")
-        assert FLATFIELD_PATTERN.match("ff4078_m3.dat")
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "ff6302_m1.dat",
+            "ff4078_m3.dat",
+            # beam-split flat: ff<prefix><wavelength>_m<id>.dat
+            "ffn4536_m1.dat",
+            "ffn4536_m5.dat",
+            "ffn4607_m1.dat",
+        ],
+    )
+    def test_flatfield_pattern_matches(self, name: str):
+        assert FLATFIELD_PATTERN.match(name)
 
-    def test_flatfield_pattern_rejects(self):
-        assert not FLATFIELD_PATTERN.match("6302_m1.dat")
-        assert not FLATFIELD_PATTERN.match("cal6302_m1.dat")
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "6302_m1.dat",
+            "cal6302_m1.dat",
+            "dark6302_m1.dat",
+            "ff6302_m1.sav",
+            "ff.dat",
+            "garbage.dat",
+            # no-underscore beam flat naming is not an observed Sirius stem
+            "ffn5140m1.dat",
+        ],
+    )
+    def test_flatfield_pattern_rejects(self, name: str):
+        assert not FLATFIELD_PATTERN.match(name)
 
 
 class TestDiscoverObservationDays:
