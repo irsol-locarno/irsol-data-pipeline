@@ -76,3 +76,40 @@ class TestRequeueErrorOnlyDays:
         assert calls[0]["force_override"] is True
         assert calls[0]["convert_on_ff_failure"] is True
         assert result == ["err_stem"]
+
+
+class TestWatchdogWarnings:
+    def test_stale_night_and_missing_output_are_logged(
+        self,
+        tmp_path: Path,
+        monkeypatch,
+    ):
+        from loguru import logger as loguru_logger
+
+        # stale night: raw data, no reduced/*.dat, well past the threshold
+        _make_day(tmp_path, "260101", [])
+        day_path = tmp_path / "2026" / "260101"
+        (day_path / RAW_DIRNAME / "4227_m1.z3bd").write_bytes(b"\x00")
+        # night with a name-ok input whose processed output never appeared
+        _make_day(tmp_path, "260301", [])
+        (tmp_path / "2026" / "260301" / REDUCED_DIRNAME / "6302_m1.dat").write_bytes(
+            b"\x00",
+        )
+        monkeypatch.setattr(
+            mod,
+            "process_daily_unprocessed_measurements",
+            lambda **kwargs: DayProcessingResult(
+                day_name=kwargs["day_path"].name,
+            ),
+        )
+        messages: list[str] = []
+        handler_id = loguru_logger.add(lambda message: messages.append(str(message)))
+        try:
+            mod.maintenance_fits_status(roots=(str(tmp_path),), log_file=None)
+        finally:
+            loguru_logger.remove(handler_id)
+        joined = "".join(messages)
+        assert "Stale night" in joined
+        assert "260101" in joined
+        assert "has no processed output" in joined
+        assert "6302_m1" in joined

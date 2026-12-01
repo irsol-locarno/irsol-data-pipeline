@@ -43,6 +43,10 @@ DEFAULT_JSOC_EMAIL = "info@irsol.usi.ch"
 # Default delta days to access JSOC data
 DEFAULT_JSOC_DATA_DELAY_DAYS = 14
 
+# Default age (in days) after which a night with raw measurements but no
+# reduced/*.dat is reported as stale by the maintenance watchdog.
+DEFAULT_STALE_NIGHT_DAYS = 7
+
 # Default root path used by Piombo SFTP uploads for web assets.
 DEFAULT_PIOMBO_BASE_PATH = "/irsol_db/docs/web-site/assets"
 

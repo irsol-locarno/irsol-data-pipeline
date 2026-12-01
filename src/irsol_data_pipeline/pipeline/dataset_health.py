@@ -7,21 +7,22 @@ skips them unless forced) and measurements without any processed output.
 
 from __future__ import annotations
 
+import datetime
 from pathlib import Path
 
 from irsol_data_pipeline.core.config import (
-    CORRECTED_FITS_SUFFIX,
-    CONVERTED_FITS_SUFFIX,
+    DEFAULT_STALE_NIGHT_DAYS,
     ERROR_JSON_SUFFIX,
     SLIT_PREVIEW_ERROR_JSON_SUFFIX,
 )
 from irsol_data_pipeline.core.models import ObservationDay
 from irsol_data_pipeline.pipeline.filesystem import (
+    discover_measurement_files,
     find_timestamp_prefixed_outputs,
+    get_processed_stem,
+    is_measurement_flat_field_processed,
     processed_output_path,
 )
-
-_FITS_SUFFIXES = (CORRECTED_FITS_SUFFIX, CONVERTED_FITS_SUFFIX)
 
 
 def _has_fits_artefact(processed_dir: Path, stem: str) -> bool:
@@ -70,3 +71,64 @@ def find_error_only_measurements(day: ObservationDay) -> list[str]:
             continue
         stems.append(stem)
     return sorted(stems)
+
+
+def _raw_has_measurement_data(raw_dir: Path) -> bool:
+    """Return ``True`` when the raw tree holds measurement data.
+
+    On Sirius the day ``raw/`` folder holds one ``.z3bd`` master per
+    measurement (the ``rdata`` archive keeps them as per-measurement
+    directories); either layout counts.
+    """
+    if not raw_dir.is_dir():
+        return False
+    return any(raw_dir.iterdir())
+
+
+def _reduced_has_dat(reduced_dir: Path) -> bool:
+    """Return ``True`` when any ``.dat`` file exists in the reduced tree."""
+    if not reduced_dir.is_dir():
+        return False
+    return any(reduced_dir.glob("*.dat"))
+
+
+def is_stale_night(
+    day: ObservationDay,
+    *,
+    today: datetime.date,
+    stale_after_days: int = DEFAULT_STALE_NIGHT_DAYS,
+) -> bool:
+    """Return ``True`` for a night that was never reduced.
+
+    A night is *stale* when its raw tree holds measurement data but no
+    ``reduced/*.dat`` exists, and the night is at least ``stale_after_days``
+    old.  Day folders that do not parse as ``YYMMDD`` (e.g. ``test_*``) are
+    never reported, mirroring the slit-images minimum-age predicate.
+    """
+    day_date = day.date
+    if day_date is None:
+        return False
+    cutoff = today - datetime.timedelta(days=stale_after_days)
+    if day_date > cutoff:
+        return False
+    return _raw_has_measurement_data(day.raw_dir) and not _reduced_has_dat(
+        day.reduced_dir,
+    )
+
+
+def find_unprocessed_measurements(day: ObservationDay) -> list[str]:
+    """Find name-ok inputs whose processed output never appeared.
+
+    Considers exactly the measurement files the flat-field pipeline would
+    pick up (:func:`~irsol_data_pipeline.pipeline.filesystem.discover_measurement_files`,
+    i.e. the widened observation pattern) and reports those without any
+    flat-field artifact (``*_ffcorr.fits`` / ``*_noff.fits`` /
+    ``*_error.json``).  Stems carrying only ``*_error.json`` are the
+    requeue case handled by :func:`find_error_only_measurements`.
+    """
+    stems: list[str] = []
+    for path in discover_measurement_files(day.reduced_dir):
+        if is_measurement_flat_field_processed(day.processed_dir, path.name):
+            continue
+        stems.append(get_processed_stem(path.name))
+    return stems
